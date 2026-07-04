@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Levitate Jump</title>
+<style>
+  body { 
+    margin: 0; 
+    background: #0a0a1e; 
+    overflow: hidden; 
+    font-family: Arial; 
+    display: flex; 
+    justify-content: center; 
+    align-items: center;
+    height: 100vh;
+  }
+  canvas { border: 2px solid #333; background: #0a0a1e; }
+  #ui { position: absolute; top: 20px; left: 20px; color: white; font-size: 20px; font-weight: bold; }
+  #mobile-controls {
+    position: absolute; bottom: 30px; width: 100%;
+    display: flex; justify-content: space-between; padding: 0 50px; box-sizing: border-box;
+  }
+  .btn {
+    width: 80px; height: 80px; background: rgba(255,255,255,0.2);
+    border-radius: 50%; color: white; font-size: 30px;
+    display: flex; justify-content: center; align-items: center; user-select: none;
+  }
+  @media (min-width: 768px) { #mobile-controls { display: none; } }
+</style>
+</head>
+<body>
+<div id="ui">Score: 0 | Level: 1</div>
+<canvas id="game" width="400" height="600"></canvas>
+
+<div id="mobile-controls">
+  <div class="btn" id="left">◀</div>
+  <div class="btn" id="right">▶</div>
+</div>
+
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+let gravity = 0.5, jumpVel = -15, playerSize = 30;
+let platformW = 80, platformH = 15, score = 0, level = 1, cameraY = 0, gameOver = false;
+let keys = {left: false, right: false};
+const colors = {bg: '#0a0a1e', player: '#00ffc8', normal: '#c8c8ff', moving: '#ffc800', break: '#ff5050', danger: '#ff0000', white: '#ffffff'};
+
+// Controls
+document.addEventListener('keydown', e => { if(e.key === 'ArrowLeft' || e.key === 'a') keys.left = true; if(e.key === 'ArrowRight' || e.key === 'd') keys.right = true; });
+document.addEventListener('keyup', e => { if(e.key === 'ArrowLeft' || e.key === 'a') keys.left = false; if(e.key === 'ArrowRight' || e.key === 'd') keys.right = false; });
+document.getElementById('left').addEventListener('touchstart', () => keys.left = true); document.getElementById('left').addEventListener('touchend', () => keys.left = false);
+document.getElementById('right').addEventListener('touchstart', () => keys.right = true); document.getElementById('right').addEventListener('touchend', () => keys.right = false);
+
+class Player {
+  constructor() { this.x = canvas.width / 2; this.y = canvas.height - 100; this.vy = 0; this.vx = 0; }
+  update() { if (keys.left) this.vx = -5; else if (keys.right) this.vx = 5; else this.vx = 0; this.x += this.vx; this.vy += gravity; this.y += this.vy; if (this.x < 0) this.x = canvas.width; if (this.x > canvas.width) this.x = 0; }
+  jump() { this.vy = jumpVel; }
+  draw() { ctx.fillStyle = colors.player; ctx.fillRect(this.x, this.y - cameraY, playerSize, playerSize); }
+}
+
+class Platform {
+  constructor(x, y, type="normal") { this.x = x; this.y = y; this.type = type; this.used = false; this.dir = type === "moving" ? (Math.random() < 0.5 ? -2 : 2) : 0; }
+  update() { if (this.type === "moving") { let speed = 2 + level * 0.2; this.x += this.dir * speed; if (this.x < 0 || this.x > canvas.width - platformW) this.dir *= -1; } }
+  draw() { let yPos = this.y - cameraY; if (yPos < -50 || yPos > canvas.height) return; ctx.fillStyle = colors[this.type] || colors.normal; ctx.fillRect(this.x, yPos, platformW, platformH); }
+  collide(p) { let px = p.x + playerSize/2, py = p.y + playerSize; if (this.x < px && px < this.x + platformW && this.y < py && py < this.y + platformH && p.vy > 0) { if (this.type === "danger") return "die"; if (this.type === "break" && !this.used) { this.used = true; return "break"; } if (!this.used) { p.jump(); return "bounce"; } return null; }
+}
+
+let player = new Player();
+let platforms = [new Platform(canvas.width/2 - 40, canvas.height - 20)];
+function generatePlatforms() { while (platforms.length < 10) { let x = Math.random() * (canvas.width - platformW); let y = platforms[platforms.length-1].y - (60 + Math.random()*40); let r = Math.random(); let type = "normal"; if (r < 0.1 + level*0.02) type = "danger"; else if (r < 0.25 + level*0.02) type = "break"; else if (r < 0.45 + level*0.02) type = "moving"; platforms.push(new Platform(x, y, type)); } }
+
+function draw() {
+  ctx.fillStyle = colors.bg; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  if (!gameOver) {
+    player.update(); if (player.y < canvas.height / 2) cameraY = player.y - canvas.height / 2;
+    platforms.forEach((p, i) => { p.update(); let res = p.collide(player); if (res === "bounce") score += 10; if (res === "break") platforms.splice(i, 1); if (res === "die") gameOver = true; if (p.y - cameraY > canvas.height + 50) { platforms.splice(i, 1); score += 5; } p.draw(); });
+    generatePlatforms(); level = Math.floor(score / 200) + 1; if (player.y - cameraY > canvas.height) gameOver = true;
+  }
+  player.draw(); document.getElementById('ui').innerText = `Score: ${score} | Level: ${level}`;
+  if (gameOver) { ctx.fillStyle = colors.white; ctx.font = "30px Arial"; ctx.fillText(`Game Over!`, canvas.width/2 - 80, canvas.height/2); ctx.font = "20px Arial"; ctx.fillText(`Score: ${score}`, canvas.width/2 - 50, canvas.height/2 + 40); ctx.fillText(`Refresh to restart`, canvas.width/2 - 80, canvas.height/2 + 70); return; }
+  requestAnimationFrame(draw);
+}
+generatePlatforms(); draw();
+</script>
+</body>
+</html>
